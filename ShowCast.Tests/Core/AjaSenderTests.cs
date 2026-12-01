@@ -18,8 +18,8 @@ public class AjaSenderTests
     [Fact]
     public void AjaApi_TryInitialize_ReturnsFalseWhenDllMissing()
     {
-        // ShowCastAjaAdapter.dll is not present on the dev machine.
-        // TryInitialize must catch DllNotFoundException and return false.
+        // When ShowCastAjaAdapter.dll is absent, TryInitialize must catch
+        // DllNotFoundException and return false.
         bool result = AjaApi.TryInitialize();
         if (!AjaApi.IsAvailable)
             Assert.False(result);
@@ -85,8 +85,7 @@ public class AjaSenderTests
     [Fact]
     public void AjaSender_WhenApiUnavailable_ConstructorDoesNotThrow()
     {
-        // Current stub throws InvalidOperationException unconditionally.
-        // Real implementation must mirror BlackmagicSender: return early when IsAvailable == false.
+        // Must mirror BlackmagicSender: return early when IsAvailable == false.
         AjaApi.TryInitialize();
         if (AjaApi.IsAvailable) return; // skip on AJA machine — real device needed
 

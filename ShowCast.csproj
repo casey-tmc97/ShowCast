@@ -34,6 +34,15 @@
     </Content>
   </ItemGroup>
 
+  <!-- AJA NTV2 adapter (built by Native/ShowCastAjaAdapter/build.ps1). Optional: when absent,
+       AJA output is disabled at runtime. -->
+  <ItemGroup Condition="Exists('AJA\ShowCastAjaAdapter.dll')">
+    <Content Include="AJA\ShowCastAjaAdapter.dll">
+      <Link>ShowCastAjaAdapter.dll</Link>  <!-- next to ShowCast.exe so DllImport finds it -->
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
   <ItemGroup>
     <!-- UI Framework -->
     <PackageReference Include="Avalonia"                    Version="11.2.2" />

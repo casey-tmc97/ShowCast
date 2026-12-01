@@ -41,3 +41,6 @@ NDI 6 SDK/
 
 # References folder (screenshots/mockups — not source)
 references/
+
+# Native adapter CMake build tree
+Native/ShowCastAjaAdapter/build/

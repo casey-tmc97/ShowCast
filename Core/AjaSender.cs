@@ -7,6 +7,11 @@ using SkiaSharp;
 
 namespace ShowCast.Core;
 
+/// <summary>
+/// Owns one AJA output and streams the live page on a background thread.
+/// The device is opened, fed and closed on that one thread. aja_submit_frame blocks
+/// until the card has room for the frame, so the card's clock paces the loop.
+/// </summary>
 public sealed class AjaSender : IDisposable
 {
     readonly OutputState        _output;
@@ -20,13 +25,14 @@ public sealed class AjaSender : IDisposable
 
     volatile bool _running = true;
 
+    /// <summary>Snapshot of the config this sender was built from; a change requires a restart.</summary>
+    public string ConfigKey { get; }
+
     // Transition + animation state (background-thread-only)
     Page?    _prevLive;
     Page?    _fromPage;
     DateTime _transStartTime;
     DateTime _pageStartTime;
-
-    readonly int _sleepMs;
 
     public AjaSender(OutputState output, IReadOnlyList<AudioDestination> audioDestinations,
                      Func<string, NdiSender?>? ndiLookup = null)
@@ -37,29 +43,12 @@ public sealed class AjaSender : IDisposable
         _stride   = _w * 4;
         _buffer   = new byte[_stride * _h];
         _pin      = GCHandle.Alloc(_buffer, GCHandleType.Pinned);
-        _sleepMs  = (int)Math.Round(1000.0 / output.Config.FrameRate);
 
         _videoRegistry       = new VideoFrameRegistry(audioDestinations, ndiLookup: ndiLookup);
         output.VideoRegistry = _videoRegistry;
+        ConfigKey            = KeyFor(output.Config);
 
         if (!AjaApi.IsAvailable) return;
-
-        // Resolve device by name; fall back to first device if serial not found.
-        var devices     = AjaApi.EnumerateDevices();
-        int deviceIndex = devices.IndexOf(output.Config.DeviceSerial);
-        if (deviceIndex < 0 && devices.Count > 0) deviceIndex = 0;
-        if (deviceIndex < 0)
-        {
-            Console.Error.WriteLine($"[AJA:{output.Config.Name}] No AJA device found.");
-            return;
-        }
-
-        _handle = AjaApi.Open(deviceIndex, _w, _h, output.Config.FrameRate);
-        if (_handle == IntPtr.Zero)
-        {
-            Console.Error.WriteLine($"[AJA:{output.Config.Name}] aja_open returned null handle.");
-            return;
-        }
 
         _thread = new Thread(SendLoop)
         {
@@ -69,23 +58,84 @@ public sealed class AjaSender : IDisposable
         _thread.Start();
     }
 
+    public static string KeyFor(OutputConfig c) =>
+        $"{c.DeviceSerial}|{c.Width}x{c.Height}@{c.FrameRate}";
+
+    bool OpenDevice()
+    {
+        var output = _output;
+
+        // Resolve device by name; fall back to first device if serial not found.
+        var devices     = AjaApi.EnumerateDevices();
+        int deviceIndex = devices.IndexOf(output.Config.DeviceSerial);
+        if (deviceIndex < 0 && devices.Count > 0) deviceIndex = 0;
+        if (deviceIndex < 0)
+        {
+            Console.Error.WriteLine($"[AJA:{output.Config.Name}] No AJA device found.");
+            return false;
+        }
+
+        _handle = AjaApi.Open(deviceIndex, _w, _h, output.Config.FrameRate, out string error);
+        if (_handle == IntPtr.Zero)
+        {
+            Console.Error.WriteLine($"[AJA:{output.Config.Name}] Could not open '{devices[deviceIndex]}': {error}");
+            return false;
+        }
+        Console.Error.WriteLine(
+            $"[AJA:{output.Config.Name}] Output on '{devices[deviceIndex]}' as {_w}x{_h}p{output.Config.FrameRate}");
+        return true;
+    }
+
+    void CloseDevice()
+    {
+        if (_handle == IntPtr.Zero) return;
+        try { AjaApi.Close(_handle); } catch { }
+        _handle = IntPtr.Zero;
+    }
+
     // ── Send loop (background thread) ─────────────────────────────────────────
 
     void SendLoop()
     {
+        try
+        {
+            if (OpenDevice()) RunFrames();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[AJA:{_output.Config.Name}] output thread failed: {ex}");
+        }
+        finally
+        {
+            CloseDevice();
+        }
+    }
+
+    void RunFrames()
+    {
+        int errorCount = 0;
         while (_running)
         {
             try
             {
                 DetectPageChange();
                 RenderFrame();
-                AjaApi.SubmitFrame(_handle, _pin.AddrOfPinnedObject(), _buffer.Length);
-                Thread.Sleep(_sleepMs);
+
+                // Blocks until the card can take the frame — this is the frame pacing.
+                int rc = AjaApi.SubmitFrame(_handle, _pin.AddrOfPinnedObject(), _buffer.Length);
+                if (rc < 0)
+                {
+                    if (errorCount++ % 300 == 0)
+                        Console.Error.WriteLine(
+                            $"[AJA:{_output.Config.Name}] aja_submit_frame failed: {rc} (x{errorCount})");
+                    Thread.Sleep(33); // failure returns immediately — don't spin
+                }
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine(
-                    $"[AJA:{_output.Config.Name}] frame error: {ex.GetType().Name}: {ex.Message}");
+                if (errorCount++ % 300 == 0)
+                    Console.Error.WriteLine(
+                        $"[AJA:{_output.Config.Name}] frame error (x{errorCount}): {ex.GetType().Name}: {ex.Message}");
                 Thread.Sleep(33);
             }
         }
@@ -149,13 +199,9 @@ public sealed class AjaSender : IDisposable
     public void Dispose()
     {
         _running = false;
-        _thread?.Join(250);
-
-        if (_handle != IntPtr.Zero)
-        {
-            try { AjaApi.Close(_handle); } catch { }
-            _handle = IntPtr.Zero;
-        }
+        // The send thread closes the device itself (CloseDevice) on exit. Wait for it so
+        // the handle isn't closed mid-transfer and the pinned buffer isn't freed early.
+        _thread?.Join(2000);
 
         _output.VideoRegistry = null;
         _videoRegistry.Dispose();

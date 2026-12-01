@@ -5,34 +5,44 @@ using System.Text;
 
 namespace ShowCast.Core;
 
-// P/Invoke declarations for ShowCastAjaAdapter.dll (the C wrapper around NTV2 SDK).
-// All native methods are private and accessed only through the static API methods below.
+// P/Invoke declarations for ShowCastAjaAdapter.dll — the C wrapper around the AJA NTV2 SDK
+// (source in Native/ShowCastAjaAdapter). The C API uses int (not bool) for every flag so
+// there is no 1-byte C++ bool vs 4-byte Win32 BOOL marshaling mismatch.
 static class AjaApiNative
 {
-    [DllImport("ShowCastAjaAdapter", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern bool aja_initialize();
+    const string Dll = "ShowCastAjaAdapter";
 
-    [DllImport("ShowCastAjaAdapter", CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int aja_api_version();
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int aja_initialize();
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void aja_shutdown();
 
-    [DllImport("ShowCastAjaAdapter", CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int aja_device_count();
 
-    [DllImport("ShowCastAjaAdapter", CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void aja_device_name(int index, byte[] buf, int bufLen);
 
-    [DllImport("ShowCastAjaAdapter", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern IntPtr aja_open(int deviceIndex, int width, int height, int fpsN, int fpsD);
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr aja_open(int deviceIndex, int width, int height, int fpsN, int fpsD,
+                                           byte[] errBuf, int errBufLen);
 
-    [DllImport("ShowCastAjaAdapter", CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void aja_close(IntPtr handle);
 
-    [DllImport("ShowCastAjaAdapter", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern int aja_submit_frame(IntPtr handle, IntPtr pixels, int byteCount);
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int aja_submit_frame(IntPtr handle, IntPtr bgraPixels, int byteCount);
 }
 
 public static class AjaApi
 {
+    /// <summary>Must match AJA_ADAPTER_API_VERSION in Native/ShowCastAjaAdapter.</summary>
+    internal const int ExpectedApiVersion = 2;
+
     static bool? _available;
     public static bool IsAvailable => _available ?? false;
 
@@ -54,17 +64,34 @@ public static class AjaApi
     {
         try
         {
-            bool ok = AjaApiNative.aja_initialize();
+            int version = AjaApiNative.aja_api_version();
+            if (version != ExpectedApiVersion)
+            {
+                Console.Error.WriteLine(
+                    $"[AJA] ShowCastAjaAdapter.dll API version {version}, expected {ExpectedApiVersion} — " +
+                    "rebuild the adapter (Native/ShowCastAjaAdapter/build.ps1). AJA output disabled.");
+                _available = false;
+                return false;
+            }
+
+            bool ok = AjaApiNative.aja_initialize() != 0;
             _available = ok;
             if (!ok)
-                Console.Error.WriteLine("[AJA] aja_initialize() returned false — AJA output disabled.");
+                Console.Error.WriteLine("[AJA] aja_initialize() failed — AJA output disabled.");
             return ok;
         }
         catch (DllNotFoundException)
         {
             Console.Error.WriteLine(
                 "[AJA] ShowCastAjaAdapter.dll not found — AJA output disabled. " +
-                "(Build the C wrapper; see Docs/aja-integration.md)");
+                "(Build it with Native/ShowCastAjaAdapter/build.ps1; see Docs/aja-integration.md)");
+            _available = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            Console.Error.WriteLine(
+                "[AJA] ShowCastAjaAdapter.dll is out of date — rebuild it. AJA output disabled.");
             _available = false;
             return false;
         }
@@ -86,8 +113,9 @@ public static class AjaApi
             var buf   = new byte[256];
             for (int i = 0; i < count; i++)
             {
+                Array.Clear(buf);
                 AjaApiNative.aja_device_name(i, buf, buf.Length);
-                result.Add(Encoding.UTF8.GetString(buf).TrimEnd('\0'));
+                result.Add(CString(buf));
             }
         }
         catch (Exception ex)
@@ -103,14 +131,28 @@ public static class AjaApi
         return _fpsMap.TryGetValue(key, out var pair) ? pair : ((int)Math.Round(fps), 1);
     }
 
-    internal static IntPtr Open(int deviceIndex, int w, int h, double fps)
+    /// <summary>Opens and configures the device. Returns IntPtr.Zero and an error message on failure.</summary>
+    internal static IntPtr Open(int deviceIndex, int w, int h, double fps, out string error)
     {
         var (n, d) = GetFpsComponents(fps);
-        return AjaApiNative.aja_open(deviceIndex, w, h, n, d);
+        var err    = new byte[512];
+        IntPtr handle = AjaApiNative.aja_open(deviceIndex, w, h, n, d, err, err.Length);
+        error = handle == IntPtr.Zero ? CString(err) : string.Empty;
+        return handle;
     }
 
-    internal static void Close(IntPtr handle)   => AjaApiNative.aja_close(handle);
+    internal static void Close(IntPtr handle) => AjaApiNative.aja_close(handle);
 
+    /// <summary>
+    /// Queues one BGRA frame. Blocks until the card has room for it, which paces the
+    /// caller to the output frame rate. Returns 0 on success, a negative code on failure.
+    /// </summary>
     internal static int SubmitFrame(IntPtr handle, IntPtr pixels, int byteCount)
         => AjaApiNative.aja_submit_frame(handle, pixels, byteCount);
+
+    static string CString(byte[] buf)
+    {
+        int len = Array.IndexOf(buf, (byte)0);
+        return Encoding.UTF8.GetString(buf, 0, len < 0 ? buf.Length : len);
+    }
 }

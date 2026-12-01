@@ -1847,6 +1847,11 @@ public class MainViewModel : ViewModelBase
         // Reconcile AJA senders.
         foreach (var o in OutputStates)
         {
+            // Device / raster / frame rate changed → restart so the card is reconfigured.
+            if (_ajaSenders.TryGetValue(o.Config.Id, out var existingAja)
+                && existingAja.ConfigKey != ShowCast.Core.AjaSender.KeyFor(o.Config))
+                StopAjaFor(o);
+
             bool hasSender = _ajaSenders.ContainsKey(o.Config.Id);
             if (o.Config.Type == OutputType.AJA && o.Config.Enabled && !hasSender)
                 StartAjaFor(o);
