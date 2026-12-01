@@ -6,9 +6,10 @@
 //   IDeckLinkIterator IID:        7DBBBB11 → 50FB36CD  (old IID repurposed as Video Conversion CLSID)
 //   IDeckLink IID:                C418FBDD              (unchanged)
 //
-// IDeckLinkOutput vtable ordering verified by raw vtable probing against Desktop Video 15.3.1:
-//   GetDisplayMode is NOT between DisableAudioOutput and CreateVideoFrame (it's at slot ~26).
-//   Having it there shifted CreateVideoFrame to the CreateAncillaryData slot → AccessViolationException.
+// IDeckLinkOutput (IID CC5C8A6E) is the SDK 10.11 interface; its vtable order is taken
+// verbatim from the SDK 10.11 DeckLinkAPI.h. Earlier revisions guessed the order (with
+// audio methods interleaved), which made CreateVideoFrame call CreateAncillaryData and
+// DisplayVideoFrameSync call ScheduleVideoFrame — so no video ever reached the card.
 
 using System;
 using System.Collections.Generic;
@@ -80,16 +81,16 @@ interface IDeckLinkMutableVideoFrame
  InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IDeckLinkOutput
 {
-    // Vtable order verified against Desktop Video 15.3.1 by raw vtable probing.
-    // GetDisplayMode is NOT at this position — it is much later in the IDL (slot ~26).
-    // Placing it here shifts CreateVideoFrame by one, calling CreateAncillaryData instead → AV.
-    [PreserveSig] int DoesSupportVideoMode(int connection, int requestedMode, int pixelFormat, int conversionMode, int flags, out int actualMode, [MarshalAs(UnmanagedType.Bool)] out bool isSupported);
+    // IID CC5C8A6E is the DeckLink SDK 10.11 IDeckLinkOutput (still served by Desktop Video 15.x).
+    // Vtable order MUST match DeckLinkAPI.h from SDK 10.11 exactly — a copy ships with the
+    // NDI 6 SDK at Examples/C++/NDIlib_Send_BMD/BMDSDK/Linux/include/DeckLinkAPI.h.
+    // Only the methods up to DisplayVideoFrameSync are declared; later slots are unused.
+    [PreserveSig] int DoesSupportVideoMode(int displayMode, int pixelFormat, int flags, out int result, out IntPtr resultDisplayMode);
     [PreserveSig] int GetDisplayModeIterator(out IntPtr iterator);
     [PreserveSig] int SetScreenPreviewCallback(IntPtr previewCallback);
     [PreserveSig] int EnableVideoOutput(int displayMode, int flags);
-    [PreserveSig] int EnableAudioOutput(int audioSampleRate, int audioSampleType, uint audioChannelCount, int streamType);
     [PreserveSig] int DisableVideoOutput();
-    [PreserveSig] int DisableAudioOutput();
+    [PreserveSig] int SetVideoOutputFrameMemoryAllocator(IntPtr theAllocator);
     [PreserveSig] int CreateVideoFrame(int width, int height, int rowBytes, int pixelFormat, int flags,
         [MarshalAs(UnmanagedType.Interface)] out IDeckLinkMutableVideoFrame outFrame);
     [PreserveSig] int CreateAncillaryData(int pixelFormat, out IntPtr outBuffer);
@@ -175,6 +176,54 @@ public static class DeckLinkApi
             Console.Error.WriteLine($"[DeckLink] EnumerateDevices failed: {ex.Message}");
         }
         return result;
+    }
+
+    public const int PixelFormat_8BitYUV  = 0x32767579; // '2vuy' (UYVY 4:2:2)
+
+    // 1080i fallbacks for cards limited to 1.5G HD-SDI (e.g. original DeckLink SDI),
+    // which cannot output 1080p above 30 fps. Keyed by field rate ×1000.
+    static readonly Dictionary<int, int> _interlaced1080 = new()
+    {
+        { 50000, 0x48693530 }, // bmdModeHD1080i50   'Hi50'
+        { 59940, 0x48693539 }, // bmdModeHD1080i5994 'Hi59'
+        { 60000, 0x48693630 }, // bmdModeHD1080i6000 'Hi60'
+    };
+
+    /// <summary>
+    /// Picks a display mode + pixel format the card actually supports for the requested
+    /// raster. Prefers BGRA (no conversion); falls back to 8-bit YUV, and from 1080p50/59.94/60
+    /// to 1080i at the same field rate. Returns false if nothing usable was found.
+    /// <paramref name="frameRate"/> is the rate at which whole frames must be delivered.
+    /// </summary>
+    internal static bool TryResolveOutputFormat(IDeckLinkOutput output, int w, int h, double fps,
+                                                out int displayMode, out int pixelFormat,
+                                                out double frameRate, out string description)
+    {
+        int key = (int)Math.Round(fps * 1000);
+        var candidates = new List<(int mode, double rate, string name)>();
+        if (_modes.TryGetValue((w, h, key), out int p))
+            candidates.Add((p, fps, $"{w}x{h}p{fps}"));
+        if (w == 1920 && h == 1080 && _interlaced1080.TryGetValue(key, out int i))
+            candidates.Add((i, fps / 2, $"1080i{fps}"));
+
+        foreach (var (mode, rate, name) in candidates)
+        {
+            foreach (int pf in new[] { PixelFormat_8BitBGRA, PixelFormat_8BitYUV })
+            {
+                if (output.DoesSupportVideoMode(mode, pf, 0, out int support, out _) >= 0 && support != 0)
+                {
+                    displayMode = mode;
+                    pixelFormat = pf;
+                    frameRate   = rate;
+                    description = $"{name} {(pf == PixelFormat_8BitBGRA ? "BGRA" : "8-bit YUV")}";
+                    return true;
+                }
+            }
+        }
+
+        displayMode = 0; pixelFormat = 0; frameRate = 0;
+        description = $"{w}x{h}@{fps} not supported by this device";
+        return false;
     }
 
     public static int GetDisplayMode(int w, int h, double fps)

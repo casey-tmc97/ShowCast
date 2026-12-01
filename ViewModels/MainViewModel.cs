@@ -1832,6 +1832,11 @@ public class MainViewModel : ViewModelBase
         // Reconcile Blackmagic senders.
         foreach (var o in OutputStates)
         {
+            // Device / raster / frame rate changed → restart so the card is re-opened in the new mode.
+            if (_blackmagicSenders.TryGetValue(o.Config.Id, out var existing)
+                && existing.ConfigKey != ShowCast.Core.BlackmagicSender.KeyFor(o.Config))
+                StopBlackmagicFor(o);
+
             bool hasSender = _blackmagicSenders.ContainsKey(o.Config.Id);
             if (o.Config.Type == OutputType.Blackmagic && o.Config.Enabled && !hasSender)
                 StartBlackmagicFor(o);
