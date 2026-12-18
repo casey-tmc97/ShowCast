@@ -1,5 +1,5 @@
 #define AppName      "ShowCast"
-#define AppVersion   "1.1.12"
+#define AppVersion   "1.1.13"
 #define AppPublisher "Texas Music Cafe"
 #define AppExeName   "ShowCast.exe"
 #define PublishDir   "..\publish\win-x64"
