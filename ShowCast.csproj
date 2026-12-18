@@ -15,6 +15,9 @@
     <!-- Exclude the NDI 6 SDK example folder that was installed inside the project tree.
          DefaultItemExcludes runs at glob-expansion time, before Compile items are formed. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);NDI 6 SDK\**;NDI 6 SDK/**;ShowCast.Tests\**</DefaultItemExcludes>
+    <!-- VideoLAN.LibVLC.Windows only copies libvlc when Platform is exactly 'AnyCPU' or 'x64';
+         the publish profile's 'Any CPU' (with a space) silently shipped empty libvlc folders. -->
+    <VlcWindowsX64Enabled>true</VlcWindowsX64Enabled>
   </PropertyGroup>
 
   <ItemGroup>
