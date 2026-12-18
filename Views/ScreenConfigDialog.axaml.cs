@@ -83,25 +83,57 @@ public partial class ScreenConfigDialog : Window
         if (type == OutputType.Blackmagic)
         {
             var devices = DeckLinkApi.EnumerateDevices();
+            _editVm.HardwareDevicesAreReal = devices.Count > 0;
             _editVm.AvailableHardwareDevices = devices.Count > 0
                 ? devices
                 : new System.Collections.Generic.List<string> { "No DeckLink devices found" };
         }
         else if (type == OutputType.AJA)
         {
+            _editVm.HardwareDevicesAreReal = false;
             _editVm.AvailableHardwareDevices =
                 new System.Collections.Generic.List<string> { "AJA not available" };
         }
         else
         {
+            _editVm.HardwareDevicesAreReal = false;
             _editVm.AvailableHardwareDevices = new System.Collections.Generic.List<string>();
         }
     }
 
     // ── Monitor layout diagram ────────────────────────────────────────────────
 
+    // ── Hardware device picker ───────────────────────────────────────────────
+
+    bool _syncingDeviceCombo;
+
+    /// <summary>Pushes the edit VM's device list and selection into DeviceCombo.</summary>
+    void SyncDeviceCombo()
+    {
+        _syncingDeviceCombo = true;
+        try
+        {
+            if (!ReferenceEquals(DeviceCombo.ItemsSource, _editVm.AvailableHardwareDevices))
+                DeviceCombo.ItemsSource = _editVm.AvailableHardwareDevices;
+            DeviceCombo.SelectedIndex = _editVm.HardwareDeviceIndex;
+        }
+        finally { _syncingDeviceCombo = false; }
+    }
+
+    void OnDeviceComboChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingDeviceCombo || DeviceCombo.SelectedIndex < 0) return;
+        _editVm.HardwareDeviceIndex = DeviceCombo.SelectedIndex;
+    }
+
     void OnEditVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(OutputEditViewModel.AvailableHardwareDevices)
+                           or nameof(OutputEditViewModel.HardwareDeviceIndex))
+        {
+            SyncDeviceCombo();
+            return;
+        }
         if (e.PropertyName == nameof(OutputEditViewModel.DisplayIndex))
         {
             // Don't allow selecting the main app's screen — snap to next available.
@@ -248,6 +280,7 @@ public partial class ScreenConfigDialog : Window
 
         RefreshHardwareDevicesFor(_current.Config.Type);
         _editVm.LoadFrom(_current.Config, _editVm.AvailableMonitors.Count);
+        SyncDeviceCombo();
     }
 
     void CommitCurrent()

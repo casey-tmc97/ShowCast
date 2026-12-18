@@ -43,6 +43,7 @@ public class OutputEditViewModelHardwareTests
     {
         var vm = new OutputEditViewModel();
         vm.TypeIndex = BlackmagicIndex;
+        vm.HardwareDevicesAreReal = true;
         vm.AvailableHardwareDevices = new List<string> { "DeckLink 8K Pro", "DeckLink Duo 2" };
         vm.HardwareDeviceIndex = 1;
         var cfg = new OutputConfig();

@@ -81,14 +81,40 @@ public class OutputEditViewModel : ViewModelBase
     public List<string> AvailableHardwareDevices
     {
         get => _availableHardwareDevices;
-        set => this.RaiseAndSetIfChanged(ref _availableHardwareDevices, value);
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _availableHardwareDevices, value);
+            // Keep the chosen device selected when the list is rebuilt.
+            ReselectHardwareDevice();
+        }
     }
+
+    /// <summary>False when the list only holds a placeholder such as "No DeckLink devices found".</summary>
+    public bool HardwareDevicesAreReal { get; set; }
+
+    // The chosen device by name, so the selection survives the list being rebuilt.
+    string _selectedHardwareDevice = "";
 
     private int _hardwareDeviceIndex;
     public int HardwareDeviceIndex
     {
         get => _hardwareDeviceIndex;
-        set => this.RaiseAndSetIfChanged(ref _hardwareDeviceIndex, value);
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _hardwareDeviceIndex, value);
+            if (value >= 0 && value < _availableHardwareDevices.Count)
+                _selectedHardwareDevice = _availableHardwareDevices[value];
+        }
+    }
+
+    void ReselectHardwareDevice()
+    {
+        int idx = _availableHardwareDevices.IndexOf(_selectedHardwareDevice);
+        if (idx < 0) idx = _availableHardwareDevices.Count > 0 ? 0 : -1;
+        // Force a change notification even when the index is unchanged, so the
+        // dialog re-applies it to the freshly populated ComboBox.
+        _hardwareDeviceIndex = int.MinValue;
+        HardwareDeviceIndex  = idx;
     }
 
     // ── Resolution ────────────────────────────────────────────────────────────
@@ -146,11 +172,8 @@ public class OutputEditViewModel : ViewModelBase
         Fullscreen = cfg.Fullscreen;
         Enabled    = cfg.Enabled;
 
-        if (cfg.Type == OutputType.Blackmagic || cfg.Type == OutputType.AJA)
-        {
-            int devIdx = AvailableHardwareDevices.IndexOf(cfg.DeviceSerial);
-            HardwareDeviceIndex = devIdx >= 0 ? devIdx : 0;
-        }
+        _selectedHardwareDevice = cfg.DeviceSerial ?? "";
+        ReselectHardwareDevice();
     }
 
     public void WriteTo(OutputConfig cfg)
@@ -169,6 +192,7 @@ public class OutputEditViewModel : ViewModelBase
         cfg.Enabled       = Enabled;
 
         if ((cfg.Type == OutputType.Blackmagic || cfg.Type == OutputType.AJA)
+            && HardwareDevicesAreReal
             && HardwareDeviceIndex >= 0 && HardwareDeviceIndex < AvailableHardwareDevices.Count)
             cfg.DeviceSerial = AvailableHardwareDevices[HardwareDeviceIndex];
     }

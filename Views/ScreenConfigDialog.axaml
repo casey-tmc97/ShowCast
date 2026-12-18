@@ -146,8 +146,10 @@
                         </StackPanel.IsVisible>
                         <TextBlock Text="DEVICE" FontSize="10" FontWeight="Bold"
                                    Foreground="#888888" LetterSpacing="1"/>
-                        <ComboBox ItemsSource="{Binding AvailableHardwareDevices}"
-                                  SelectedIndex="{Binding HardwareDeviceIndex}"
+                        <!-- Driven from code-behind (SyncDeviceCombo): the SelectedIndex binding
+                             never reached the control here, so the choice was lost. -->
+                        <ComboBox x:Name="DeviceCombo"
+                                  SelectionChanged="OnDeviceComboChanged"
                                   HorizontalAlignment="Stretch"
                                   Background="#3a3a3a" Foreground="White"/>
                     </StackPanel>
