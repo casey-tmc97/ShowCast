@@ -604,6 +604,18 @@ public partial class MainViewModel : ViewModelBase
                 return Ok();
             }
 
+            case "record_start":
+                if (IsRecording) return Ok();
+                return StartRecording() ? Ok() : Err(RecordingMessage);
+
+            case "record_stop":
+                StopRecording();
+                return Ok();
+
+            case "record_toggle":
+                if (IsRecording) { StopRecording(); return Ok(); }
+                return StartRecording() ? Ok() : Err(RecordingMessage);
+
             case "get_state":
                 return Ok(); // state is always broadcast after ack by DispatchCompanionCommand
 
@@ -680,7 +692,8 @@ public partial class MainViewModel : ViewModelBase
 
         return $"{{\"type\":\"state\",\"page\":{pageSection},\"rundown\":{rundownSection}," +
                $"\"audio\":{audioSection},\"video\":{videoSection},\"outputs\":{outputsSection}," +
-               $"\"selectedOutputName\":\"{selectedOutputName}\",\"pageTimer\":{pageTimerSection}}}\n";
+               $"\"selectedOutputName\":\"{selectedOutputName}\",\"pageTimer\":{pageTimerSection}," +
+               $"\"recording\":{BuildRecordingStateJson()},\"ltc\":{BuildLtcStateJson()}}}\n";
     }
 
     /// <summary>

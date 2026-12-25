@@ -81,4 +81,50 @@ public class CompanionStateTests
         Assert.Equal(0, pageTimer.GetProperty("remainingMs").GetInt64());
         Assert.Equal(0, pageTimer.GetProperty("durationMs").GetInt64());
     }
+
+    [Fact]
+    public void BuildCompanionState_Recording_IdleWhenNotRecording()
+    {
+        var vm = new MainViewModel();
+        using var doc = System.Text.Json.JsonDocument.Parse(vm.BuildCompanionState());
+        var rec = doc.RootElement.GetProperty("recording");
+
+        Assert.False(rec.GetProperty("active").GetBoolean());
+        Assert.Equal(0, rec.GetProperty("elapsedMs").GetInt64());
+        Assert.Equal("", rec.GetProperty("fileName").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.String, rec.GetProperty("message").ValueKind);
+    }
+
+    [Fact]
+    public void BuildCompanionState_Ltc_UnlockedWithoutSource()
+    {
+        var vm = new MainViewModel();
+        using var doc = System.Text.Json.JsonDocument.Parse(vm.BuildCompanionState());
+        var ltc = doc.RootElement.GetProperty("ltc");
+
+        Assert.False(ltc.GetProperty("locked").GetBoolean());
+        Assert.Equal("", ltc.GetProperty("timecode").GetString());
+    }
+
+    [Fact]
+    public void BuildCompanionState_Ltc_LockedShowsTimecode()
+    {
+        var vm = new MainViewModel();
+        // Feed 2 s of generated LTC straight into the reader, as a source would.
+        var enc = new ShowCast.Core.LtcEncoder();
+        var start = new ShowCast.Core.Timecode(10, 0, 0, 0, true);
+        var buf = new float[1602];
+        for (int k = 0; k < 60; k++)
+        {
+            int n = k % 5 == 4 ? 1601 : 1602;   // 48000·1001/30000 ≈ 1601.6
+            enc.WriteFrame(start.AddFrames(k, 29.97), buf.AsSpan(0, n));
+            vm.Ltc.OnSamples(buf.AsSpan(0, n), 48000);
+        }
+
+        using var doc = System.Text.Json.JsonDocument.Parse(vm.BuildCompanionState());
+        var ltc = doc.RootElement.GetProperty("ltc");
+        Assert.True(ltc.GetProperty("locked").GetBoolean());
+        Assert.StartsWith("10:00:0", ltc.GetProperty("timecode").GetString());
+        Assert.Contains(";", ltc.GetProperty("timecode").GetString());
+    }
 }

@@ -53,6 +53,25 @@ public partial class MainViewModel
         }
     }
 
+    // ── Companion state ───────────────────────────────────────────────────────
+
+    /// <summary>Recorder section of the Companion state message.</summary>
+    string BuildRecordingStateJson()
+    {
+        var r = _recorder;
+        long elapsedMs = r is null ? 0 : (long)(r.FramesWritten / r.FrameRate * 1000);
+        string file = r is null ? "" : Path.GetFileName(r.FilePath);
+        return $"{{\"active\":{(r is not null ? "true" : "false")},\"elapsedMs\":{elapsedMs}," +
+               $"\"fileName\":\"{EscapeJson(file)}\",\"message\":\"{EscapeJson(RecordingMessage)}\"}}";
+    }
+
+    /// <summary>Incoming LTC section of the Companion state message.</summary>
+    string BuildLtcStateJson()
+    {
+        bool locked = Ltc.TryGetCurrent(out var tc, out _);
+        return $"{{\"locked\":{(locked ? "true" : "false")},\"timecode\":\"{(locked ? tc.ToString() : "")}\"}}";
+    }
+
     // ── Recorder ──────────────────────────────────────────────────────────────
 
     OutputRecorder? _recorder;
