@@ -46,4 +46,8 @@ public class AppSettings
 
     // Network / remote control
     public NetworkSettings Network { get; set; } = new();
+
+    // Timecode input and local recorder
+    public LtcSettings      Ltc      { get; set; } = new();
+    public RecorderSettings Recorder { get; set; } = new();
 }

@@ -198,6 +198,8 @@
   <a href="#shows">Shows &amp; Packages</a>
   <a href="#pages">Pages &amp; Layers</a>
   <a href="#outputs">Outputs</a>
+  <a href="#timecode">Timecode (LTC)</a>
+  <a href="#recording">Recording</a>
 
   <div class="section-label">Working Live</div>
   <a href="#going-live">Going Live</a>
@@ -343,6 +345,48 @@
 
     <h3>Output Preview</h3>
     <p>The live preview in the bottom-left corner shows exactly what is on screen for the selected output, including the current transition state.</p>
+  </section>
+
+  <!-- ══════════════════════════════════════════════ -->
+  <section id="timecode">
+    <h2>Timecode (LTC)</h2>
+    <p>ShowCast can read SMPTE linear timecode (LTC) from an audio channel and show it in the bottom bar, to the left of the grid/table view buttons.</p>
+    <ul>
+      <li><strong style="color:#ff4d4d">No LTC Detected</strong> appears in red when no valid timecode has been decoded for half a second.</li>
+      <li>When locked, the timecode appears in light green as <code>HH:MM:SS;FF</code>. Drop-frame LTC (29.97) uses <code>;</code> before frames; non-drop LTC uses <code>:</code>.</li>
+    </ul>
+
+    <h3>Choosing the LTC Source</h3>
+    <p>Go to <strong>ShowCast → Settings → Timecode &amp; Recorder</strong>:</p>
+    <ul>
+      <li><strong>NDI</strong>: choose an NDI source on the network (click <em>Refresh</em> to search), then the audio channel that carries LTC. Only the source's audio is received.</li>
+      <li><strong>ASIO</strong>: choose an ASIO driver and the input channel that carries LTC.</li>
+    </ul>
+    <p>The frame rate (24, 25, 29.97, 30) is detected automatically. The status line at the bottom of the dialog shows the live timecode or the reason none is being received. Click <em>Apply</em> to test a source without closing the dialog.</p>
+  </section>
+
+  <!-- ══════════════════════════════════════════════ -->
+  <section id="recording">
+    <h2>Recording</h2>
+    <p>ShowCast can record any output to a local file. Click <strong>● REC</strong> in the bottom bar to start and <strong>■ STOP</strong> to finish. The elapsed time and file name are shown while recording.</p>
+
+    <h3>Timecode in Recordings</h3>
+    <p>When recording starts, the current LTC becomes the file's start timecode. It is written as a QuickTime timecode track that editing software reads. By default a mono <strong>LTC audio track</strong> matching that timecode is also added. With no LTC present, the start timecode is the time of day (or 00:00:00:00 if you turn that option off).</p>
+    <p>The recorder writes exactly one frame per frame period of real time, repeating a frame if rendering falls behind, so the file's timecode stays aligned with the LTC it started from.</p>
+
+    <h3>Recorder Settings</h3>
+    <p>In <strong>ShowCast → Settings → Timecode &amp; Recorder</strong>:</p>
+    <ul>
+      <li><strong>Output to record</strong>: any output, or whichever output is selected. Size and frame rate come from the output.</li>
+      <li><strong>Program audio</strong>: the audio sent to an NDI output (video layers and audio playlists routed to it).</li>
+      <li><strong>Folder</strong> and <strong>File name</strong>: tokens <code>{output}</code>, <code>{date}</code>, <code>{time}</code>, <code>{tc}</code>.</li>
+      <li><strong>Container</strong>: MOV or MP4. ProRes is always MOV; MP4 records audio as AAC.</li>
+      <li><strong>Video codec</strong>: H.264 or HEVC (CPU or NVIDIA NVENC) at a chosen bitrate, or Apple ProRes 422 / 422 HQ.</li>
+      <li><strong>Audio codec</strong>: PCM 24-bit or AAC.</li>
+    </ul>
+
+    <h3>ffmpeg</h3>
+    <p>Recording uses <strong>ffmpeg</strong>, which the installer puts in the <code>ffmpeg</code> folder next to <code>ShowCast.exe</code> (GPLv3; its licence and a source link are in that folder). Leave the ffmpeg.exe box empty to use it, or browse to a different ffmpeg.exe. Always stop recordings with the STOP button (or by closing ShowCast) so the file is finalized.</p>
   </section>
 
   <!-- ══════════════════════════════════════════════ -->

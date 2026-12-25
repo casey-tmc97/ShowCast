@@ -225,7 +225,14 @@ public sealed class NdiSender : IDisposable
         };
 
         NewTek.NDIlib.send_send_audio_v2(_sender, ref frame);
+
+        // Local recorder tap: keyed by the calling audio thread so concurrent sources mix.
+        if (sampleRate == AudioMixRing.SampleRate)
+            AudioTap?.Write(Environment.CurrentManagedThreadId, planar, ns, nc, ns);
     }
+
+    /// <summary>When set, every audio block sent on this stream is also mixed into this bus.</summary>
+    public AudioMixRing? AudioTap { get; set; }
 
     // ── Disposal ──────────────────────────────────────────────────────────────
 

@@ -127,6 +127,8 @@ public partial class MainWindow : Window
                 SavePanelSizes(s);
                 await VM.SaveSessionAsync(AppFolders.SessionFile);
             }
+            // Finalise any recording before output windows (and their video players) go away.
+            VM?.Shutdown();
             foreach (var win in _outputWindows.Values.ToList())
                 win.Close();
             if (_launchInstallerPath is not null && System.IO.File.Exists(_launchInstallerPath))
@@ -231,6 +233,13 @@ public partial class MainWindow : Window
     {
         if (VM is null) return;
         var dialog = new NetworkSettingsDialog(VM);
+        await dialog.ShowDialog(this);
+    }
+
+    async void OnTimecodeRecorderSettings(object? sender, RoutedEventArgs e)
+    {
+        if (VM is null) return;
+        var dialog = new TimecodeRecorderDialog(VM);
         await dialog.ShowDialog(this);
     }
 

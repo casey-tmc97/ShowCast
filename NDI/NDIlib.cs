@@ -151,4 +151,70 @@ public static class NDIlib
     [DllImport(Dll, EntryPoint = "NDIlib_send_send_audio_v2")]
     public static extern void send_send_audio_v2(IntPtr p_instance,
                                                   ref audio_frame_v2_t p_audio_data);
+
+    // ── Find ──────────────────────────────────────────────────────────────────
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct find_create_t
+    {
+        [MarshalAs(UnmanagedType.U1)] public bool show_local_sources;
+        public IntPtr p_groups;
+        public IntPtr p_extra_ips;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct source_t
+    {
+        public IntPtr p_ndi_name;
+        public IntPtr p_url_address;
+    }
+
+    [DllImport(Dll, EntryPoint = "NDIlib_find_create_v2")]
+    public static extern IntPtr find_create_v2(ref find_create_t p_create_settings);
+
+    [DllImport(Dll, EntryPoint = "NDIlib_find_destroy")]
+    public static extern void find_destroy(IntPtr p_instance);
+
+    /// <summary>Returns a pointer to an array of <see cref="source_t"/> owned by the finder.</summary>
+    [DllImport(Dll, EntryPoint = "NDIlib_find_get_current_sources")]
+    public static extern IntPtr find_get_current_sources(IntPtr p_instance, out uint p_no_sources);
+
+    [DllImport(Dll, EntryPoint = "NDIlib_find_wait_for_sources")]
+    [return: MarshalAs(UnmanagedType.U1)]
+    public static extern bool find_wait_for_sources(IntPtr p_instance, uint timeout_in_ms);
+
+    // ── Receive ───────────────────────────────────────────────────────────────
+
+    public const int RecvColorFormat_Fastest = 100;
+    public const int RecvBandwidth_AudioOnly = 10;
+
+    public const int FrameType_None   = 0;
+    public const int FrameType_Video  = 1;
+    public const int FrameType_Audio  = 2;
+    public const int FrameType_Error  = 4;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct recv_create_v3_t
+    {
+        public source_t source_to_connect_to;
+        public int      color_format;
+        public int      bandwidth;
+        [MarshalAs(UnmanagedType.U1)] public bool allow_video_fields;
+        public IntPtr   p_ndi_recv_name;
+    }
+
+    [DllImport(Dll, EntryPoint = "NDIlib_recv_create_v3")]
+    public static extern IntPtr recv_create_v3(ref recv_create_v3_t p_create_settings);
+
+    [DllImport(Dll, EntryPoint = "NDIlib_recv_destroy")]
+    public static extern void recv_destroy(IntPtr p_instance);
+
+    /// <summary>Video and metadata pointers are passed as null so only audio is captured.</summary>
+    [DllImport(Dll, EntryPoint = "NDIlib_recv_capture_v2")]
+    public static extern int recv_capture_v2(IntPtr p_instance, IntPtr p_video_data,
+                                             ref audio_frame_v2_t p_audio_data,
+                                             IntPtr p_metadata, uint timeout_in_ms);
+
+    [DllImport(Dll, EntryPoint = "NDIlib_recv_free_audio_v2")]
+    public static extern void recv_free_audio_v2(IntPtr p_instance, ref audio_frame_v2_t p_audio_data);
 }

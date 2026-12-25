@@ -9,16 +9,63 @@
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="FontWeight" Value="Bold"/>
         </Style>
+
+        <!-- LTC readout: red warning until locked, then light green timecode -->
+        <Style Selector="TextBlock.ltc">
+            <Setter Property="Foreground" Value="#ff4d4d"/>
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBlock.ltc.locked">
+            <Setter Property="Foreground" Value="#90ee90"/>
+        </Style>
+
+        <Style Selector="Button.rec-btn.recording /template/ ContentPresenter">
+            <Setter Property="Background" Value="#b91c1c"/>
+        </Style>
     </UserControl.Styles>
 
     <Border Background="#1e1e1e" BorderBrush="#555555" BorderThickness="0,1,0,0" Height="44" Padding="8,0">
         <Grid ColumnDefinitions="Auto,*,Auto">
 
-            <!-- ── Left: slide actions ── -->
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"/>
+            <!-- ── Left: local recorder ── -->
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button x:Name="RecButton"
+                        Classes="tool-btn rec-btn"
+                        Classes.recording="{Binding IsRecording}"
+                        ClickMode="Press"
+                        Click="OnToggleRecording"
+                        ToolTip.Tip="Record the chosen output to a local file (Settings > Timecode &amp; Recorder)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="&#x25CF;" Foreground="#ef4444"
+                                   IsVisible="{Binding !IsRecording}"/>
+                        <TextBlock Text="&#x25A0;" Foreground="White"
+                                   IsVisible="{Binding IsRecording}"/>
+                        <TextBlock Text="REC" IsVisible="{Binding !IsRecording}"/>
+                        <TextBlock Text="STOP" IsVisible="{Binding IsRecording}"/>
+                    </StackPanel>
+                </Button>
+                <TextBlock Text="{Binding RecordingText}" Foreground="#ff6b6b"
+                           FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
+                           VerticalAlignment="Center"
+                           IsVisible="{Binding IsRecording}"/>
+                <TextBlock Text="{Binding RecordingMessage}" Foreground="#aaaaaa" FontSize="11"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420"
+                           ToolTip.Tip="{Binding RecordingMessage}"/>
+            </StackPanel>
 
             <!-- ── Right: view controls ── -->
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+
+                <!-- Incoming LTC -->
+                <TextBlock Classes="ltc"
+                           Classes.locked="{Binding LtcLocked}"
+                           Text="{Binding LtcText}"
+                           MinWidth="140" TextAlignment="Right"
+                           Margin="0,0,4,0"
+                           ToolTip.Tip="Incoming LTC (Settings > Timecode &amp; Recorder)"/>
 
                 <!-- Grid / Table toggle -->
                 <Border Background="#3a3a3a" CornerRadius="5" Padding="2"

@@ -13,7 +13,7 @@ namespace ShowCast.ViewModels;
 
 public enum PageViewMode { Grid, Table }
 
-public class MainViewModel : ViewModelBase
+public partial class MainViewModel : ViewModelBase
 {
     // ── Show file ─────────────────────────────────────────────────────────────
 
@@ -161,6 +161,7 @@ public class MainViewModel : ViewModelBase
     void RebuildFromShowFile()
     {
         _pageOrderHistory.Clear();
+        StopRecording();
         StopPageTimer();
         StartSchedulerTimer();
         StopAllNdiSenders();
@@ -257,6 +258,7 @@ public class MainViewModel : ViewModelBase
             StartAjaFor(o);
 
         StartCompanionServer();
+        RestartLtc();
 
         // Restore audio routing after NdiSenders are started so NDI lookups succeed.
         foreach (var ch in AudioChannels)
@@ -1859,6 +1861,7 @@ public class MainViewModel : ViewModelBase
                 StopAjaFor(o);
         }
 
+        ReattachRecorderAudio();
         OutputConfigsChanged?.Invoke();
     }
 

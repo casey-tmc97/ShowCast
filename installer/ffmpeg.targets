@@ -1,0 +1,85 @@
+<Project>
+  <!--
+    Bundles ffmpeg.exe into published builds (publish\win-x64\ffmpeg\), so the
+    installer ships it and the recorder finds it next to ShowCast.exe.
+
+    The pinned zip is downloaded once into obj\ffmpeg\ and checked against
+    FfmpegSha256 before use; a mismatch fails the publish.
+
+    Overrides:
+      -p:BundleFfmpeg=false        skip bundling
+      -p:FfmpegZip=C:\path\x.zip   use a local zip instead of downloading
+      -p:FfmpegSha256=...          hash for a different zip
+
+    To move to a newer ffmpeg: change FfmpegVersion, FfmpegUrl and FfmpegSha256
+    (gyan.dev publishes a .sha256 next to each build).
+  -->
+  <PropertyGroup>
+    <BundleFfmpeg Condition="'$(BundleFfmpeg)' == ''">true</BundleFfmpeg>
+    <FfmpegVersion Condition="'$(FfmpegVersion)' == ''">9.1</FfmpegVersion>
+    <FfmpegUrl Condition="'$(FfmpegUrl)' == ''">https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-$(FfmpegVersion)-essentials_build.zip</FfmpegUrl>
+    <FfmpegSha256 Condition="'$(FfmpegSha256)' == ''">b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd</FfmpegSha256>
+    <FfmpegCacheDir>$(MSBuildProjectDirectory)\obj\ffmpeg\$(FfmpegVersion)\</FfmpegCacheDir>
+  </PropertyGroup>
+
+  <Target Name="BundleFfmpeg"
+          AfterTargets="Publish"
+          Condition="'$(BundleFfmpeg)' == 'true' And $(RuntimeIdentifier.StartsWith('win'))">
+
+    <PropertyGroup>
+      <_FfmpegZip Condition="'$(FfmpegZip)' != ''">$(FfmpegZip)</_FfmpegZip>
+      <_FfmpegZip Condition="'$(FfmpegZip)' == ''">$(FfmpegCacheDir)ffmpeg-$(FfmpegVersion)-essentials_build.zip</_FfmpegZip>
+      <_FfmpegExtractDir>$(FfmpegCacheDir)extracted\</_FfmpegExtractDir>
+      <_FfmpegDest>$(PublishDir)ffmpeg\</_FfmpegDest>
+    </PropertyGroup>
+
+    <DownloadFile Condition="'$(FfmpegZip)' == '' And !Exists('$(_FfmpegZip)')"
+                  SourceUrl="$(FfmpegUrl)"
+                  DestinationFolder="$(FfmpegCacheDir)"
+                  DestinationFileName="ffmpeg-$(FfmpegVersion)-essentials_build.zip"
+                  Retries="2" />
+
+    <GetFileHash Files="$(_FfmpegZip)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_FfmpegActualHash" />
+    </GetFileHash>
+
+    <!-- Remove an unverified download so the next publish fetches it again. -->
+    <Delete Condition="'$(_FfmpegActualHash.ToLowerInvariant())' != '$(FfmpegSha256.ToLowerInvariant())' And '$(FfmpegZip)' == ''"
+            Files="$(_FfmpegZip)" />
+    <Error Condition="'$(_FfmpegActualHash.ToLowerInvariant())' != '$(FfmpegSha256.ToLowerInvariant())'"
+           Text="ffmpeg zip hash mismatch. Expected $(FfmpegSha256), got $(_FfmpegActualHash) for $(_FfmpegZip). Check the hash published next to the build on gyan.dev and update FfmpegSha256 in installer\ffmpeg.targets, or pass -p:BundleFfmpeg=false." />
+
+    <RemoveDir Directories="$(_FfmpegExtractDir)" />
+    <Unzip SourceFiles="$(_FfmpegZip)" DestinationFolder="$(_FfmpegExtractDir)" />
+
+    <ItemGroup>
+      <_FfmpegExe Include="$(_FfmpegExtractDir)**\bin\ffmpeg.exe" />
+      <_FfmpegLicense Include="$(_FfmpegExtractDir)**\LICENSE*" />
+      <_FfmpegReadme Include="$(_FfmpegExtractDir)**\README*" />
+    </ItemGroup>
+
+    <Error Condition="'@(_FfmpegExe)' == ''" Text="ffmpeg.exe not found inside $(_FfmpegZip) (expected */bin/ffmpeg.exe)." />
+
+    <Copy SourceFiles="@(_FfmpegExe);@(_FfmpegLicense);@(_FfmpegReadme)" DestinationFolder="$(_FfmpegDest)" SkipUnchangedFiles="true" />
+    <WriteLinesToFile File="$(_FfmpegDest)SOURCE.txt" Overwrite="true"
+                      Lines="ffmpeg $(FfmpegVersion) (gyan.dev essentials build), licensed GPLv3 - see LICENSE.;Run by ShowCast as a separate program for recording.;Binary: $(FfmpegUrl);Source code: https://ffmpeg.org/releases/ffmpeg-$(FfmpegVersion).tar.xz (build details: https://www.gyan.dev/ffmpeg/builds/)" />
+
+    <Message Importance="high" Text="Bundled ffmpeg $(FfmpegVersion) into $(_FfmpegDest)" />
+  </Target>
+
+  <!--
+    Development builds (dotnet run / F5): copy ffmpeg into bin\...\ffmpeg\ too, so
+    recording works from source. Uses only the copy a publish already downloaded
+    and verified; an ordinary build never downloads. No cache yet = no copy (run
+    one publish to fill it).
+  -->
+  <Target Name="CopyFfmpegToBuildOutput"
+          AfterTargets="Build"
+          Condition="'$(BundleFfmpeg)' == 'true' And $([MSBuild]::IsOSPlatform('Windows'))">
+    <ItemGroup>
+      <_DevFfmpegFiles Include="$(FfmpegCacheDir)extracted\**\bin\ffmpeg.exe;$(FfmpegCacheDir)extracted\**\LICENSE*" />
+    </ItemGroup>
+    <Copy Condition="'@(_DevFfmpegFiles)' != ''"
+          SourceFiles="@(_DevFfmpegFiles)" DestinationFolder="$(OutDir)ffmpeg\" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

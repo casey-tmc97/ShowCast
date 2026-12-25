@@ -66,6 +66,12 @@
     <!-- Audio playback -->
     <PackageReference Include="LibVLCSharp"             Version="3.9.0" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.21" />
+
+    <!-- ASIO input (LTC timecode) -->
+    <PackageReference Include="NAudio.Asio"             Version="2.2.1" />
   </ItemGroup>
+
+  <!-- Bundle ffmpeg.exe (used by the recorder) into published builds -->
+  <Import Project="installer\ffmpeg.targets" />
 
 </Project>
